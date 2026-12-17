@@ -6,6 +6,7 @@ RGB-D and RF-DETR; validation/test simulator object poses are forbidden inputs.
 import argparse
 import csv
 import json
+import os
 import random
 import time
 from collections import deque
@@ -22,11 +23,7 @@ from torch.nn import functional as F
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 
 
-try:
-    from .workspace_root import workspace_root
-except ImportError:
-    from workspace_root import workspace_root
-ROOT = workspace_root()
+ROOT = Path(os.environ.get('NSTC_WORKSPACE_ROOT', Path(__file__).resolve().parents[2]))
 DATA = ROOT/'datasets/DP datasets/NSTC/DP datasets/scissor/scissor'
 HORIZON = 16
 

@@ -2,7 +2,7 @@
 import ast
 from pathlib import Path
 
-def replace_policy_windows(source, skill="both"):
+def replace_policy_windows(source, skill="both", visual_transfer=False, learned_transfer=False):
     """Keep recorder approach/transport verbatim; remove ALL expert skill actions."""
     tree=ast.parse(source)
     fn=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='pick_and_place_object')
@@ -18,7 +18,15 @@ def replace_policy_windows(source, skill="both"):
     if not a<b<c<d:raise ValueError('Invalid skill order')
     pick=ast.parse("close_z = float(get_pos_fn(env)[2])\nmz = max(mz, _dp_eval_skill(env, 'pick'))").body
     place=ast.parse("_dp_eval_skill(env, 'place')\n_dp_eval_finish()").body
-    if skill=='both':fn.body=fn.body[:a]+pick+fn.body[b:c]+place+fn.body[d:]
+    if skill=='both':
+        between=fn.body[b:c]
+        if learned_transfer:
+            # The newer Place checkpoint was trained on MOVE_TO_TARGET through
+            # RETREAT, so the camera goal is selected before the policy runs.
+            between=ast.parse("_dp_eval_prepare_visual_transfer(env, tray_slot_target_w, place_above, grasp_quat)").body
+        elif visual_transfer:
+            between=ast.parse("tray_slot_target_w, place_above, grasp_quat = _dp_eval_prepare_visual_transfer(env, tray_slot_target_w, place_above, grasp_quat)").body+between
+        fn.body=fn.body[:a]+pick+between+place+fn.body[d:]
     elif skill=='pick':fn.body=fn.body[:a]+pick+ast.parse("_dp_eval_finish()").body
     elif skill=='place':fn.body=fn.body[:c]+place+fn.body[d:]
     else:raise ValueError('Unknown evaluation skill')

@@ -33,6 +33,36 @@ def slot_spec(name, layout):
                 long_axis_world=down.tolist(), frame='tray_local: right=+Y, down=+X')
 
 
+def sample_scissor_free_place_spec(layout, occupied, seed, attempt):
+    """Expert-only continuous Place goal; never supplied to the live planner.
+
+    The Scissor target may use any unoccupied tray lane, then varies along the
+    tray's long axis and within that free lane. The recorder tests the final
+    physical placement before retaining an episode.
+    """
+    if not set(occupied) <= set(ORDER) or 'scissor' in occupied:
+        raise ValueError('Invalid initial tray occupancy for Scissor Place')
+    free = [name for name in ORDER if name not in occupied]
+    rng = np.random.default_rng(np.random.SeedSequence([int(seed), int(attempt), 20261129]))
+    destination = str(rng.choice(free))
+    spec = slot_spec(destination, layout)
+    down, right = axes(layout)
+    # The tray's short side is ~0.22 m in this layout. Retain enough length
+    # for the 0.134 m Scissor and a physical clearance margin at both ends.
+    longitudinal = float(rng.uniform(-.018, .018))
+    lateral = float(rng.uniform(-.003, .003))
+    center = np.asarray(spec['center_xy']) + down[:2] * longitudinal + right[:2] * lateral
+    # Keep the validation region inside the physical tray even near its ends.
+    spec.update(object='scissor', destination_lane=destination,
+                center_xy=center.tolist(),
+                size_local_xy=[spec['size_local_xy'][0] - 2 * abs(longitudinal),
+                               spec['size_local_xy'][1] - 2 * abs(lateral)],
+                goal_source='expert_random_free_tray_v2',
+                long_offset_m=longitudinal, lateral_offset_m=lateral,
+                available_lanes=free, sampler_seed=int(seed), sampler_attempt=int(attempt))
+    return spec
+
+
 def select_occupancy(target, rng, session=None):
     eligible = [n for n in ORDER if n != target]
     mode = (session or {}).get('tray_mode', os.environ.get('P4_TRAY_OCCUPANCY','random'))
@@ -40,6 +70,11 @@ def select_occupancy(target, rng, session=None):
         # Mixed clutter: target remains on the table, and at least one
         # non-target stays on the table as a visual/physical distractor.
         count = int(rng.integers(0,4)) if hasattr(rng,'integers') else int(rng.randint(0,4))
+        chosen = [str(n) for n in rng.choice(eligible,size=count,replace=False)]
+    elif mode == 'high':
+        # Evaluation-only mixed occupancy: exactly three or four non-target
+        # instruments are already in the tray. The target remains on the table.
+        count = int(rng.integers(3,5)) if hasattr(rng,'integers') else int(rng.randint(3,5))
         chosen = [str(n) for n in rng.choice(eligible,size=count,replace=False)]
     elif mode == 'empty':
         chosen = []
@@ -140,8 +175,8 @@ def prepare_tray(env, ns):
     print(f'[P4 TRAY OCCUPANCY] {len(selected)}/4 preloaded={selected}; empty target={ns["PHASE3_TARGET_OBJECT"]}',flush=True)
 
 
-def slot_measurement(obj, name, layout):
-    spec=slot_spec(name,layout)
+def slot_measurement(obj, name, layout, spec=None):
+    spec=slot_spec(name,layout) if spec is None else spec
     pts=rigid_world_points(obj)
     q=obj.data.root_link_quat_w[0].detach().cpu().numpy()
     center=rotate(q,(obj._p4_link_corners.min(axis=0)+obj._p4_link_corners.max(axis=0))/2)+obj.data.root_link_pos_w[0].detach().cpu().numpy()
@@ -174,15 +209,16 @@ class SlotEvidence(GraspEvidence):
     def __init__(self, env, ns, layout):
         self.env,self.ns,self.layout=env,ns,layout
         self.name=ns['PHASE3_TARGET_OBJECT']
-        self.spec=slot_spec(self.name,layout)
+        self.spec=ns.get('_p4_place_target_spec') or slot_spec(self.name,layout)
         self.obj=env.scene[ns['phase3_scene_key_for_object'](self.name)]
         self.other_final={}
         self.release_measurement={}
-        super().__init__(self.spec['center_xy'],self.spec['size_local_xy'],layout['tray_yaw_deg'],ns['_p4_tray_floors'][self.name])
+        support=ns['_p4_tray_floors'][self.spec.get('destination_lane',self.name)]
+        super().__init__(self.spec['center_xy'],self.spec['size_local_xy'],layout['tray_yaw_deg'],support)
 
     def begin_release(self,ee,quat,center,points,bottom):
         super().begin_release(ee,quat,center,points,bottom)
-        r=slot_measurement(self.obj,self.name,self.layout)
+        r=slot_measurement(self.obj,self.name,self.layout,self.spec)
         if r['center_error_m']>CENTER_TOL or r['axis_error_deg']>ANGLE_TOL or not r['inside_slot']:
             raise EvidenceFailure(f'slot_release_alignment_invalid: {r}')
         if not .003 <= bottom-self.tray_z <= .018:
@@ -193,7 +229,7 @@ class SlotEvidence(GraspEvidence):
 
     def check_retreat(self,ee,center,points,bottom):
         super().check_retreat(ee,center,points,bottom)
-        r=slot_measurement(self.obj,self.name,self.layout)
+        r=slot_measurement(self.obj,self.name,self.layout,self.spec)
         self.place_verified=bool(self.place_verified and r['inside_slot'] and r['center_error_m']<=CENTER_TOL and r['axis_error_deg']<=ANGLE_TOL and abs(bottom-self.tray_z)<=.005)
         self.last_placement.update(r)
         if self.place_verified:
@@ -202,7 +238,8 @@ class SlotEvidence(GraspEvidence):
 
     def summary(self):
         result=super().summary()
-        result.update(version='20260916-tray-slots-v1',tray_contract=VERSION,slot=self.spec,slot_order=list(ORDER),
+        contract='scissor_free_place_v2' if self.spec.get('goal_source')=='expert_random_free_tray_v2' else VERSION
+        result.update(version='20260916-tray-slots-v1',tray_contract=contract,slot=self.spec,slot_order=list(ORDER),
                       initial_tray_objects=list(self.ns.get('_p4_tray_objects',[])),
                       initial_tray_geometry=self.ns.get('_p4_tray_initial',{}),
                       final_other_tray_geometry=self.other_final,

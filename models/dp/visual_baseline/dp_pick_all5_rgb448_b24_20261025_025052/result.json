@@ -1,0 +1,16 @@
+{
+  "peak_allocated_GiB": 12.015186309814453,
+  "peak_reserved_GiB": 16.2421875,
+  "training_complete": true,
+  "smoke_only": false,
+  "completed_epochs": 43,
+  "best_epoch": 28,
+  "best_validation_diffusion_loss": 0.007816335043668398,
+  "stop_reason": "early_stopping",
+  "checkpoint": "/home/user/NSTC/datasets/DP_training/runs/dp_pick_all5_rgb448_b24_20261025_025052/checkpoint_best.pt",
+  "resume_checkpoint": "/home/user/NSTC/datasets/DP_training/runs/dp_pick_all5_rgb448_b24_20261025_025052/last.ckpt",
+  "wandb_url": "https://forge.coreweave.com/wandb/angelinemarcellinachandrawijaya/nstc-surgical-diffusion-policy/runs/ad41b5de",
+  "test_used_for_selection": false,
+  "physical_rollout_verified": false,
+  "ready_for_deployment": false
+}

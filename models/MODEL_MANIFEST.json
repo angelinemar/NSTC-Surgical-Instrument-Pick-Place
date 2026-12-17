@@ -1,0 +1,91 @@
+{
+  "contract": "nstc_released_models_v1",
+  "checkpoint_count": 17,
+  "checkpoints": [
+    {
+      "path": "models/object_detection/A/checkpoint_best_total.pth",
+      "bytes": 138689187,
+      "sha256": "6c15f47d239c783e6109ba6cf6bb45a7f4d4b5f45eb89251aa7cac58a7d3db15"
+    },
+    {
+      "path": "models/object_detection/B/checkpoint_best_total.pth",
+      "bytes": 138689123,
+      "sha256": "7d97fad639a711e75418d92b5142adf0512f842e8cef8a94d9e8ea068d2bece9"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_joint_pick_v1_20261103/checkpoint_best.pt",
+      "bytes": 18428951,
+      "sha256": "b3033c75e7ebfd2d9e85d8e582d2ad2451d7e181cacc4968b4aafc0fc6b4b173"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_joint_place_v1_20261103/checkpoint_best.pt",
+      "bytes": 18428951,
+      "sha256": "16dc9090af3dfc5d81259e6e1ae31ea836394e67e20da85fa7601b71593417f1"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_kelly_pick_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423511,
+      "sha256": "829f8987cf78702db74b9a0498b2db4d60ae6fe018567700e82bd7ecf5196d46"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_kelly_place_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423447,
+      "sha256": "3fe6851d4abb1b53a391af41e8a45515b741b0454801641b448d57d0f1ab856a"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_love_retractor_pick_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423511,
+      "sha256": "5cec8f303ea9a8c1e4df3dbb24ded6a78da820944454b95d44c783865a39d6cb"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_love_retractor_place_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423447,
+      "sha256": "09abf7f0e4deef8681f582de385ec2697087cf7fbc036847c610b862508c348b"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_scalpel_pick_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423511,
+      "sha256": "83d420ccd24120fce2918ad4907ee089b459cb4d83dc95c7550dd3327ef2cd5c"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_scalpel_place_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423447,
+      "sha256": "bdf8774ffb34a9e6efcc1913ce3f1d819ede61f63f48da7d18b67c99dc340323"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_scalpel_type2_pick_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423511,
+      "sha256": "967cd5385f01dff377a21f2ce0f3cfb80fbcc1efc2e3b0849735eb67469f235e"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_scalpel_type2_place_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423447,
+      "sha256": "97453b7cc037d78b2ed53a3ba650c79b9009c446ac26cee2772f7649c4d7fb49"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_scissor_place_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423447,
+      "sha256": "a7063508fb9768c9e88e6538b0ce7a6ca6a41b9b66536d9c99d7e6678a471633"
+    },
+    {
+      "path": "models/dp/target_relative/target_relative_dp_scissor_v1_20261103/checkpoint_best.pt",
+      "bytes": 18423319,
+      "sha256": "98b20559162f1447b59b3e42bce253c58702589d51bd444bb1de0a60319d1a15"
+    },
+    {
+      "path": "models/dp/visual_baseline/dp_pick_all5_rgb448_b24_20261025_025052/checkpoint_best.pt",
+      "bytes": 28474181,
+      "sha256": "4fa474e476f41dfb6329361c6dbd34c2445e5c784ade43e09c450a807a61dc5d"
+    },
+    {
+      "path": "models/dp/visual_baseline/dp_place_all5_rgb448_b24_20261025_025052/checkpoint_best.pt",
+      "bytes": 28474181,
+      "sha256": "7f03e922612002d0659a4bd3ecac460f5da20b139defc96b83c0319f274ada58"
+    },
+    {
+      "path": "models/dp/free_place/scissor_free_place_v2_20261129/checkpoint_best.pt",
+      "bytes": 18423703,
+      "sha256": "c96332f535cb750e4d182de13130ce02571835b4125a5639be54f4edc4414a12"
+    }
+  ]
+}

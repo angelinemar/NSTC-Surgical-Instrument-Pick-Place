@@ -28,6 +28,8 @@ def main() -> None:
     parser.add_argument('--session-config',help='Control-panel session JSON')
     parser.add_argument('--tray-occupancy',choices=['random','empty','full','manual'],default='random',
                         help='Initial tray occupancy. Random holds 0-3 other classes so at least one non-target remains on the table; full holds all four. Target slot is always empty.')
+    parser.add_argument('--scissor-free-place',action='store_true',
+                        help='New Scissor Place dataset: vary the free tray target and save MOVE_TO_TARGET through RETREAT. Use a fresh output folder.')
     parser.add_argument("--max-attempts", type=int, default=None,
                         help="Stop with nonzero exit after this many attempts; 0 = unlimited")
     known, forwarded = parser.parse_known_args()
@@ -51,6 +53,7 @@ def main() -> None:
         parser.error('P4 uses native square images; --center_crop_size is no longer supported')
     forwarded.extend(['--center_crop_size', '0'])
     os.environ['P4_TRAY_OCCUPANCY']=known.tray_occupancy
+    os.environ['P4_SCISSOR_FREE_PLACE']='1' if known.scissor_free_place else '0'
     if known.session_config:
         from pathlib import Path
         os.environ['P4_SESSION_CONFIG'] = str(Path(known.session_config).resolve())
@@ -82,6 +85,11 @@ def main() -> None:
     output_parser.add_argument('--resume',action='store_true')
     output_parser.add_argument('--record_mode',default='both',choices=['both','pick','place'])
     output, _ = output_parser.parse_known_args(forwarded)
+    if known.scissor_free_place and (known.object!='scissor' or output.record_mode!='place' or known.dataset_split not in ('auto','test')):
+        parser.error('--scissor-free-place requires --object scissor --record_mode place --dataset-split auto or test')
+    marker=Path(output.out_dir).resolve()/'scissor_free_place_contract.json'
+    if output.resume and marker.exists()!=known.scissor_free_place:
+        parser.error('Resume Place target contract differs from the output folder')
     os.environ.pop('P4_RESUME_CAMERA_MANIFEST', None)
     if output.resume:
         manifest = Path(output.out_dir).resolve()/'scene_manifest.json'
@@ -101,6 +109,15 @@ def main() -> None:
         parser.error('Output already contains episodes; use --resume or a fresh --out_dir')
     if output.resume:
         completed_episode_count(output.out_dir,known.object,output.record_mode)
+    if known.scissor_free_place and not output.resume:
+        marker.parent.mkdir(parents=True,exist_ok=True)
+        import json
+        marker.write_text(json.dumps(dict(contract='scissor_free_place_v2',
+                                          dataset_split=known.dataset_split,
+                                          evaluation_only=known.dataset_split=='test',
+                                          target='expert-randomized continuous free tray region',
+                                          policy_window='MOVE_TO_TARGET..RETREAT',
+                                          inference_target='live tray RGB-D + RF-DETR B'),indent=2)+'\n')
     run_handler(get_handler(known.object), forwarded)
 
 

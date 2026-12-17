@@ -1,0 +1,6 @@
+class,image_width_px,image_height_px,usd_bound_L_mm,usd_bound_W_mm,usd_bound_T_mm,configured_mass_g,source_annotation_id
+scalpel,276,62,150.05,13.827,7.953,100.0,59032
+scissor,293,100,133.942,51.781,6.662,100.0,88943
+love_retractor,246,197,150.188,10.634,6.771,100.0,130100
+kelly,268,175,131.28,21.131,18.078,100.0,136324
+scalpel_type2,309,158,150.215,9.407,2.832,100.0,8903

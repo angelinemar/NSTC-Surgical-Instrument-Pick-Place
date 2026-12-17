@@ -61,6 +61,9 @@ def completed_episode_count(out_dir, object_name, mode):
     groups = {skill:episode_files(root, skill, object_name)
               for skill in ('pick','place')}
     selected = ('pick','place') if mode == 'both' else (mode,)
+    free_place = os.environ.get('P4_SCISSOR_FREE_PLACE') == '1' and mode == 'place'
+    expected_window = 'move_to_target_to_retreat_free_place_v2' if free_place else POLICY_WINDOW_CONTRACT
+    expected_tray = 'scissor_free_place_v2' if free_place else 'tray_slots_v1'
     if any(groups[s] for s in groups if s not in selected):
         raise RuntimeError('Resume record_mode differs from existing segments; use a new output directory')
     indices = []
@@ -74,10 +77,10 @@ def completed_episode_count(out_dir, object_name, mode):
                 require_commit(path, h5)
                 evidence=json.loads(h5.attrs.get('expert_grasp_evidence','{}'))
                 if (h5.attrs.get('p4_feedback_version') != FEEDBACK_VERSION
-                        or h5.attrs.get('policy_window_contract') != POLICY_WINDOW_CONTRACT
+                        or h5.attrs.get('policy_window_contract') != expected_window
                         or evidence.get('geometry_source') != 'mesh_vertices_physx_link_v1'
                         or not evidence.get('lift_verified') or not evidence.get('place_verified')
-                        or evidence.get('tray_contract') != 'tray_slots_v1'
+                        or evidence.get('tray_contract') != expected_tray
                         or evidence.get('slot',{}).get('object') != object_name
                         or object_name in evidence.get('initial_tray_objects',[])
                         or not bool(h5.attrs.get('success',False))
@@ -607,10 +610,19 @@ def install_feedback(ns, other_get):
         ns['_p4_control_dt_s'] = float(bound.arguments['env'].step_dt)
         bound.arguments['recorder']._p4_gates = {}
         from phase4_scene import LAYOUT
-        from phase4_tray_slots import SlotEvidence, slot_spec
+        from phase4_tray_slots import SlotEvidence, slot_spec, sample_scissor_free_place_spec
+        ns.pop('_p4_place_target_spec',None)
+        if os.environ.get('P4_SCISSOR_FREE_PLACE') == '1':
+            if ns['PHASE3_TARGET_OBJECT'] != 'scissor':
+                raise ValueError('Free Place recording currently supports Scissor only')
+            ns['_p4_place_target_spec'] = sample_scissor_free_place_spec(
+                LAYOUT, ns.get('_p4_tray_objects',[]),
+                int(os.environ.get('P4_RANDOMIZATION_SEED','17')),
+                int(ns.get('_p4_attempt_number',0)))
+            print('[P4 SCISSOR FREE PLACE TARGET]',ns['_p4_place_target_spec'],flush=True)
         evidence = SlotEvidence(bound.arguments['env'],ns,LAYOUT)
         slot=bound.arguments['tray_slot_target_w']
-        slot[:2]=slot.new_tensor(slot_spec(ns['PHASE3_TARGET_OBJECT'],LAYOUT)['center_xy'])
+        slot[:2]=slot.new_tensor(evidence.spec['center_xy'])
         slot[2]=evidence.tray_z
         ns['_p4_evidence'] = evidence
         bound.arguments['recorder']._p4_evidence = evidence
@@ -713,10 +725,12 @@ def install_feedback(ns, other_get):
                 raise FileExistsError(f'Refusing to overwrite {destination}; resume or choose a fresh output directory')
             meta = dict(bound.arguments.get('meta') or {})
             meta.update(rgb_frame_qc='all_frames_spatial_v1',rgb_qc_episode_frames=checked)
-            meta.update(policy_window_contract=POLICY_WINDOW_CONTRACT,
-                        policy_window_start='LOWER_PRE' if bound.arguments['segment']=='pick' else 'LOWER_PLACE',
+            free_place=(os.environ.get('P4_SCISSOR_FREE_PLACE')=='1' and bound.arguments['segment']=='place')
+            meta.update(policy_window_contract=('move_to_target_to_retreat_free_place_v2' if free_place
+                                                else POLICY_WINDOW_CONTRACT),
+                        policy_window_start='LOWER_PRE' if bound.arguments['segment']=='pick' else ('MOVE_TO_TARGET' if free_place else 'LOWER_PLACE'),
                         policy_window_end='LIFT_CLEAR' if bound.arguments['segment']=='pick' else 'RETREAT',
-                        excluded_policy_stages='OPEN_HOVER,MOVE_TO_TARGET')
+                        excluded_policy_stages='OPEN_HOVER' if free_place else 'OPEN_HOVER,MOVE_TO_TARGET')
             meta.update(approach_controller='tcp_frame_correct_bounded_place_integral_v6',
                         precision_feedback_scope='place_skill_robot_tcp_only',
                         near_base_approach=bool(ns.get('_p4_near_base_approach')),
@@ -735,10 +749,14 @@ def install_feedback(ns, other_get):
             meta.update(distractor_objects=','.join(other_objects),
                         distractor_note='Four base non-targets plus randomized duplicate instances; see scene_clutter',
                         distractor_policy_note='Extra duplicate non-targets are table-only; base tray objects use fixed slots; target type appears once')
-            meta.update(tray_contract=VERSION,tray_slot_id=evidence.spec['slot_id'],
+            meta.update(tray_contract=('scissor_free_place_v2' if free_place else VERSION),tray_slot_id=evidence.spec['slot_id'],
                         tray_slot_order=json.dumps(ORDER),
                         initial_tray_occupancy=json.dumps([int(n in ns.get('_p4_tray_objects',[])) for n in ORDER]),
                         tray_slot_target=json.dumps(evidence.spec),tray_support_z_m=evidence.tray_z)
+            if free_place:
+                meta.update(place_target_source='expert_random_free_tray_v2',
+                            place_target_inference_source='live_tray_rgbd_rfdetr_b',
+                            expert_goal_not_policy_oracle=True)
             bound.arguments['meta'] = meta
             key = (str(Path(bound.arguments['out_dir']).resolve().parents[1]),
                    bound.arguments['object_name'], bound.arguments['ep_idx'])

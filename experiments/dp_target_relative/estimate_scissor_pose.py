@@ -5,7 +5,6 @@ object pose, grasp pose, expert action, or semantic mask is read by this script.
 """
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import h5py
@@ -15,12 +14,9 @@ from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 
-try:
-    from .workspace_root import workspace_root
-except ImportError:
-    from workspace_root import workspace_root
+from workspace_root import workspace_root
+
 ROOT = workspace_root()
-sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(ROOT/'versions/6.0')]
 DATA_ROOT = ROOT/'datasets/DP datasets/NSTC/DP datasets'
 CLASSES = ('scalpel', 'scissor', 'love_retractor', 'kelly', 'scalpel_type2')
 
