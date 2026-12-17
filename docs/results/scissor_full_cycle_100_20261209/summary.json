@@ -1,0 +1,31 @@
+{
+  "contract": "scissor_full_cycle_100_v1",
+  "completed": 100,
+  "planned": 100,
+  "pick_success": 100,
+  "pick_rate_pct": 100.0,
+  "place_started": 100,
+  "place_success": 30,
+  "place_given_started_pct": 30.0,
+  "full_cycle_success": 30,
+  "full_cycle_rate_pct": 30.0,
+  "occupancy_attempts": {
+    "3": 52,
+    "4": 48
+  },
+  "occupancy_success": {
+    "3": 20,
+    "4": 10
+  },
+  "failure_reasons": {
+    "place: place_timeout": 70
+  },
+  "observed_failure_conditions": {
+    "Place released instrument outside tray footprint": 14,
+    "Place center outside 8 mm target tolerance": 34,
+    "Place did not finish with open gripper": 19,
+    "Place gate not sustained for 12 control steps": 2,
+    "Place robot TCP did not clear instrument": 1
+  },
+  "invalid_setup_attempts": 52
+}

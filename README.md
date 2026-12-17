@@ -272,6 +272,8 @@ The legacy `main` retains the pre-reorganization code baseline; documentation ma
 
 [Full-cycle RF-DETR B + trained Scissor Pick/Place launcher and model manifest](docs/FULL_CYCLE_INFERENCE.md).
 
+Before erasing the original workstation, read [local data backup inventory](docs/LOCAL_DATA_BACKUP_REQUIRED.md). GitHub contains the selected models and code, but not the 405 GB raw datasets or full trial recordings.
+
 [DP training: batch 128, W&B, early stopping, resumable export and checkpoints](docs/DP_TRAINING_LINUX.md). Run `/home/user/NSTC/train-dp6.sh prepare`, then `train-dp6.sh both` to train Pick and Place sequentially on all five instruments. RF-DETR B is unchanged.
 
 Closed-loop DP skill evaluation (FSM approach/transfer, learned Pick/Place): [protocol and commands](docs/DP_CLOSED_LOOP_EVALUATION.md). GUI rollout validation is pending completion of Place training.

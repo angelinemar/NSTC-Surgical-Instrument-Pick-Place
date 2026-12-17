@@ -1,0 +1,3 @@
+# Workstation Python package inventory
+
+These three `pip freeze --local` snapshots were captured on 2026-12-17 from the Isaac Sim 6, Diffusion Policy, and RF-DETR environments. They document package versions used on this PC. They are **not** complete installers: Isaac Sim binary packages, the NVIDIA driver, operating-system libraries, and a locally patched Isaac Lab checkout are separate dependencies. The editable `file:///home/user/NSTC/IsaacLab` entries refer to this PC; reconstruct the official Isaac Lab commit and apply `patches/isaaclab6/local_changes.patch` before installing them on another workstation.

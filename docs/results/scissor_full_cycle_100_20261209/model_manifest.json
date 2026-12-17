@@ -1,0 +1,21 @@
+{
+  "RF-DETR B segmentation (front and tray)": {
+    "checkpoint": "/home/user/NSTC/worktrees/openvla-object-detection-bridge/models/object_detection/B/checkpoint_best_total.pth",
+    "sha256": "7d97fad639a711e75418d92b5142adf0512f842e8cef8a94d9e8ea068d2bece9",
+    "checkpoint_selection": "best validation checkpoint from that training run"
+  },
+  "Scissor Pick target-relative DP": {
+    "checkpoint": "/home/user/NSTC/datasets/DP_training/runs/target_relative_dp_scissor_v1_20261103/checkpoint_best.pt",
+    "sha256": "98b20559162f1447b59b3e42bce253c58702589d51bd444bb1de0a60319d1a15",
+    "checkpoint_selection": "best validation checkpoint from that training run",
+    "best_epoch": 98,
+    "epochs_completed": 100
+  },
+  "Scissor Place free-space DP": {
+    "checkpoint": "/home/user/NSTC/datasets/DP_training/runs/scissor_free_place_v2_20261129/checkpoint_best.pt",
+    "sha256": "c96332f535cb750e4d182de13130ce02571835b4125a5639be54f4edc4414a12",
+    "checkpoint_selection": "best validation checkpoint from that training run",
+    "best_epoch": 81,
+    "epochs_completed": 96
+  }
+}

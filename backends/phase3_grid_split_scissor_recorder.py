@@ -2364,6 +2364,8 @@ def save_realcompat_segment(recorder, ep_idx, segment, out_dir, success, object_
     object_name_l = canonical_object_name(object_name)
     stage_prefix = stage_prefix_for_object(object_name_l)
     suffixes = PICK_STAGE_SUFFIXES if segment == "pick" else PLACE_STAGE_SUFFIXES
+    if segment == "place" and os.environ.get("P4_SCISSOR_FREE_PLACE") == "1":
+        suffixes = suffixes | {"MOVE_TO_TARGET"}
 
     indices = []
     for i, st in enumerate(recorder.stage_names):

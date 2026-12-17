@@ -1,0 +1,17 @@
+{
+  "contract": "scissor_full_cycle_100_v1",
+  "seed_base": 2026120900,
+  "pick_sha256": "98b20559162f1447b59b3e42bce253c58702589d51bd444bb1de0a60319d1a15",
+  "place_sha256": "c96332f535cb750e4d182de13130ce02571835b4125a5639be54f4edc4414a12",
+  "target_sources": {
+    "pick": "live_front_RGBD_RFDETR_B",
+    "place": "live_tray_RGBD_RFDETR_B_free_space"
+  },
+  "fsm_approach_object_pose": "simulator_truth_for_scripted_stage_only",
+  "occupancy": "random_three_or_four_non_target_instruments",
+  "source_spawn": "randomized_grid_cell_and_yaw",
+  "place_checkpoint_window": "MOVE_TO_TARGET_through_RETREAT_including_transport",
+  "place_sensor_contract": "target_slot_b_only_no_pick_target_pose",
+  "dp_trial_sha256": "8f2a703b26de1e7db9bae82a4070d82217202d6379d7df95809958ad40db321d",
+  "dp_contract_sha256": "62dcefcdf88cd20d9e4739f6541826e2f591d64b523ff9c49d01f64ac1039aa4"
+}

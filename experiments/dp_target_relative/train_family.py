@@ -1,16 +1,17 @@
 """Train one target-relative Pick or Place DP per instrument.
 
 Pick uses the selected object pose from training demonstrations as its target
-frame. Place uses the assigned tray-slot center and the robot-base axes. At
-runtime, Pick needs a camera-estimated object pose; Place needs the known tray
-slot. Neither validation nor test target labels enter training or normalization.
-The learned event is CLOSE for Pick and OPEN for Place.
+frame. Historical Place uses a class-assigned tray slot; --free-place uses the
+recorded randomized Scissor destination and includes transfer. At inference,
+the target is supplied by live camera estimation or the historical slot rule.
+Validation and test labels do not enter training or normalization.
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import json
+import os
 import random
 import time
 from collections import deque
@@ -25,36 +26,44 @@ from torch.utils.data import DataLoader, WeightedRandomSampler
 if __package__:
     from .learned_policy import (RelativeDiffusionPolicy, Windows, fit_stats,
                                  relative_state_action, rotation, wxyz)
+    from .workspace_root import workspace_root
 else:
     from learned_policy import (RelativeDiffusionPolicy, Windows, fit_stats,
                                 relative_state_action, rotation, wxyz)
-
-try:
-    from .workspace_root import workspace_root
-except ImportError:
     from workspace_root import workspace_root
+
 ROOT = workspace_root()
 CLASSES = ('scalpel', 'scissor', 'love_retractor', 'kelly', 'scalpel_type2')
 HORIZON = 16
 
 
-def episode_files(instrument: str, skill: str, split: str) -> list[Path]:
-    folder = ROOT / 'datasets/DP datasets/NSTC/DP datasets' / instrument / instrument / split / f'{skill}_policy' / instrument
+def episode_files(instrument: str, skill: str, split: str,
+                  dataset_root: Path | None = None, exact_count: bool = True) -> list[Path]:
+    folder = ((ROOT / 'datasets/DP datasets/NSTC/DP datasets' / instrument / instrument / split)
+              if dataset_root is None else Path(dataset_root) / split) / f'{skill}_policy' / instrument
     paths = sorted(folder.glob('episode_*.h5'))
     expected = {'train': 70, 'valid': 20, 'test': 10}[split]
-    if len(paths) != expected:
-        raise RuntimeError(f'{folder}: expected {expected} episodes, found {len(paths)}')
+    if (exact_count and len(paths) != expected) or (not exact_count and not paths):
+        raise RuntimeError(f'{folder}: expected {expected if exact_count else "at least 1"} episodes, found {len(paths)}')
     return paths
 
 
-def load_episodes(instrument: str, skill: str, split: str) -> list[dict]:
+def load_episodes(instrument: str, skill: str, split: str,
+                  dataset_root: Path | None = None, exact_count: bool = True,
+                  free_place: bool = False) -> list[dict]:
     episodes = []
-    for path in episode_files(instrument, skill, split):
+    for path in episode_files(instrument, skill, split, dataset_root, exact_count):
         with h5py.File(path) as h:
             if (h.attrs['dataset_split'], h.attrs['target_object'], h.attrs['policy_skill']) != (split, instrument, skill):
                 raise ValueError(f'Wrong episode contract: {path}')
             proprio = h['observations/robot_proprio'][:]
             actions = h['actions'][:]
+            if free_place:
+                stage = [x.decode() if isinstance(x,bytes) else str(x) for x in h['stage_names'][:]]
+                if (h.attrs.get('tray_contract') != 'scissor_free_place_v2' or
+                    h.attrs.get('policy_window_start') != 'MOVE_TO_TARGET' or
+                    not stage[0].endswith('MOVE_TO_TARGET')):
+                    raise ValueError(f'Not a full-travel free Place episode: {path}')
             if skill == 'pick':
                 target = h['debug_gt/selected_object_pose_b'][0]
             else:
@@ -69,7 +78,8 @@ def load_episodes(instrument: str, skill: str, split: str) -> list[dict]:
         if len(transitions) != 1:
             raise ValueError(f'Expected one {"CLOSE" if skill == "pick" else "OPEN"} transition: {path}')
         state, motion, _ = relative_state_action(proprio, actions, target)
-        episodes.append(dict(path=str(path), state=state, motion=motion,
+        episodes.append(dict(path=str(path), target_xyz=np.asarray(target[:3]).tolist(),
+                             state=state, motion=motion,
                              close=event.astype(np.float32), close_at=int(transitions[0])))
     return episodes
 
@@ -147,8 +157,24 @@ def train(args: argparse.Namespace) -> None:
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     torch.set_num_threads(4)
-    train_episodes = load_episodes(args.instrument, args.skill, 'train')
-    valid_episodes = load_episodes(args.instrument, args.skill, 'valid')
+    free_place=bool(args.free_place)
+    if free_place and (args.instrument!='scissor' or args.skill!='place' or args.dataset_root is None):
+        raise ValueError('--free-place requires Scissor Place and --dataset-root')
+    exact_count=not free_place
+    train_episodes = load_episodes(args.instrument, args.skill, 'train',
+                                   args.dataset_root, exact_count, free_place)
+    valid_episodes = load_episodes(args.instrument, args.skill, 'valid',
+                                   args.dataset_root, exact_count, free_place)
+    test_episodes=[]
+    if free_place:
+        target_xy={(round(v['target_xyz'][0],3),round(v['target_xyz'][1],3)) for v in train_episodes}
+        if len(target_xy)<(1 if args.smoke else 10):
+            raise ValueError('Insufficient distinct free Place targets in training data')
+        if not args.smoke:
+            test_episodes=load_episodes(args.instrument,args.skill,'test',args.dataset_root,False,True)
+            counts=(len(train_episodes),len(valid_episodes),len(test_episodes))
+            if sum(counts)!=100 or counts[0]<65 or counts[1]<15 or counts[2]<8:
+                raise ValueError(f'Unexpected full-corpus split counts: {counts}')
     # Train split only supplies fitted statistics and sampling weights.
     stats = fit_stats(train_episodes)
     training = Windows(train_episodes, stats)
@@ -164,19 +190,34 @@ def train(args: argparse.Namespace) -> None:
     args.output.mkdir(parents=True)
     variant = f'target_relative_dp_{args.instrument}_{args.skill}_v1'
     config = dict(variant=variant, instrument=args.instrument, skill=args.skill,
-                  train_episodes=70, valid_episodes=20, test_episodes=10,
+                  train_episodes=len(train_episodes), valid_episodes=len(valid_episodes),
+                  test_episodes=(None if args.smoke else len(test_episodes) if free_place else 10),
                   train_windows=len(training), valid_windows=len(validation),
                   epochs=args.epochs, batch_size=args.batch_size, patience=args.patience,
                   lr=args.lr, seed=args.seed, smoke=args.smoke, horizon=HORIZON,
+                  dataset_root=str(args.dataset_root.resolve()) if args.dataset_root else None,
+                  dataset_contract='scissor_free_place_v2' if free_place else 'historical_fixed_slot_v1',
+                  target_xy_unique_1mm_train=len(target_xy) if free_place else None,
                   target_pose_training_source=('train-only simulator object label' if args.skill == 'pick'
+                                               else 'train-only randomized free tray target' if free_place
                                                else 'train-only assigned tray-slot center'),
                   target_pose_inference_source=('camera-estimated object pose; estimator must be validated per class'
-                                                if args.skill == 'pick' else 'known/calibrated tray-slot center'),
+                                                if args.skill == 'pick' else 'live tray RGB-D + RF-DETR B masks' if free_place
+                                                else 'known/calibrated tray-slot center'),
+                  policy_window=('MOVE_TO_TARGET..RETREAT' if free_place else
+                                 'LOWER_PRE..LIFT_CLEAR' if args.skill=='pick' else 'LOWER_PLACE..RETREAT'),
                   action_representation='target-relative XYZ + quaternion; separate binary event head',
                   event_name='CLOSE' if args.skill == 'pick' else 'OPEN',
                   controller_contract='tcp_frame_correct_bounded_place_integral_v6',
                   closed_loop_verified=False)
     (args.output / 'training_config.json').write_text(json.dumps(config, indent=2))
+    wandb_run=None
+    if args.wandb:
+        import wandb
+        wandb_run=wandb.init(project='nstc-surgical-diffusion-policy',
+                             name=('scissor-free-place-v2' if free_place else variant),
+                             dir=str(args.output),config=config,
+                             mode=os.environ.get('WANDB_MODE','online'))
 
     def run_epoch(loader: DataLoader, training_mode: bool, limit: int | None) -> dict:
         model.train(training_mode)
@@ -232,12 +273,17 @@ def train(args: argparse.Namespace) -> None:
                 writer.writeheader()
             writer.writerow(row)
         print(json.dumps(row), flush=True)
+        if wandb_run is not None:
+            wandb_run.log(row,step=ep)
         if bad >= args.patience:
             break
     result = dict(training_complete=True, model=variant, best_epoch=best_epoch,
                   epochs_completed=ep, checkpoint=str(args.output / 'checkpoint_best.pt'),
                   smoke_only=args.smoke, closed_loop_verified=False)
     (args.output / 'result.json').write_text(json.dumps(result, indent=2))
+    if wandb_run is not None:
+        wandb_run.summary.update(result)
+        wandb_run.finish()
     print(json.dumps(result), flush=True)
 
 
@@ -252,6 +298,11 @@ def main() -> None:
     parser.add_argument('--lr', type=float, default=1e-4)
     parser.add_argument('--seed', type=int, default=42)
     parser.add_argument('--smoke', action='store_true')
+    parser.add_argument('--dataset-root',type=Path,
+                        help='Fresh split root containing train/valid/test Place episodes')
+    parser.add_argument('--free-place',action='store_true',
+                        help='Require Scissor free-target v2 recordings including MOVE_TO_TARGET')
+    parser.add_argument('--wandb',action='store_true',help='Log each epoch to W&B')
     train(parser.parse_args())
 
 

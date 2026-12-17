@@ -34,12 +34,25 @@ def audit(path):
         assert evidence['lift_verified'] and evidence['place_verified'], (path,'missing physical evidence')
         if version=='20260916-tray-slots-v1':
             from phase4_tray_slots import ORDER, CENTER_TOL, ANGLE_TOL
-            assert evidence['tray_contract']=='tray_slots_v1'
+            tray_contract=h5.attrs['tray_contract']
+            assert tray_contract in ('tray_slots_v1','scissor_free_place_v2')
+            assert evidence['tray_contract']==tray_contract
             slot=int(h5.attrs['tray_slot_id'])
-            assert slot==int(h5.attrs['object_type_id']) and h5.attrs['target_object']==ORDER[slot]
+            if tray_contract=='tray_slots_v1':
+                assert slot==int(h5.attrs['object_type_id']) and h5.attrs['target_object']==ORDER[slot]
+            else:
+                assert h5.attrs['target_object']=='scissor' and evidence['slot']['destination_lane']==ORDER[slot]
+                assert evidence['slot']['goal_source']=='expert_random_free_tray_v2'
+                assert h5.attrs['policy_window_start']=='MOVE_TO_TARGET'
+                assert h5.attrs['policy_window_end']=='RETREAT'
+                assert h5.attrs['place_target_source']=='expert_random_free_tray_v2'
             occupancy=json.loads(h5.attrs['initial_tray_occupancy'])
             assert json.loads(h5.attrs['tray_slot_order'])==list(ORDER)
-            assert evidence['slot']['slot_id']==slot and evidence['slot']['object']==ORDER[slot]
+            assert evidence['slot']['slot_id']==slot
+            if tray_contract=='tray_slots_v1':
+                assert evidence['slot']['object']==ORDER[slot]
+            else:
+                assert evidence['slot']['object']=='scissor'
             assert len(occupancy)==5 and set(occupancy)<={0,1} and occupancy[slot]==0
             assert [n for n,on in zip(ORDER,occupancy) if on]==evidence['initial_tray_objects']
             final=evidence['final_placement']
